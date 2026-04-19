@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["NcnnDetectorModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.ncnndetector.NcnnDetectorModule"]
+  }
+}

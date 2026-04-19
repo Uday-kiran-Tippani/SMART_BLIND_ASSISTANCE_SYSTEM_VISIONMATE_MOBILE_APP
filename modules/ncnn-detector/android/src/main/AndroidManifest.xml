@@ -1,0 +1,3 @@
+<manifest package="expo.modules.ncnndetector">
+    <!-- No additional permissions needed here – they are in app.json -->
+</manifest>
