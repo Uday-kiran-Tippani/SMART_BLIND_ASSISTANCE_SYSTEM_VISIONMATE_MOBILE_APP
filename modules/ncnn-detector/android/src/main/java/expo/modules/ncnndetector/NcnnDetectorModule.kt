@@ -83,7 +83,6 @@ class NcnnDetectorModule : Module() {
                 emptyList()
             }
         }
-        }
     }
 
     // Public method that CameraX will access continuously without Base64 encoding bridging
