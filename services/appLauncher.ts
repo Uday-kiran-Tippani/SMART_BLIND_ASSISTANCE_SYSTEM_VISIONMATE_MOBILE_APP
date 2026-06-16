@@ -69,10 +69,10 @@ export async function openApp(appName: string): Promise<void> {
     const supported = await Linking.canOpenURL(urlScheme);
     if (supported) {
       await Linking.openURL(urlScheme);
-      speak(`Opening ${appName}`);
+      await speak(`Opening ${appName}`);
       return;
     }
-    speak(`Sorry, I don't know how to open ${appName}.`);
+    await speak(`Sorry, I don't know how to open ${appName}.`);
     return;
   }
 
@@ -81,9 +81,9 @@ export async function openApp(appName: string): Promise<void> {
       packageName,
       category: 'android.intent.category.LAUNCHER',
     });
-    speak(`Opening ${appName}`);
+    await speak(`Opening ${appName}`);
   } catch (error) {
     console.error('Open app error:', error);
-    speak(`Could not open ${appName}. It may not be installed.`);
+    await speak(`Could not open ${appName}. It may not be installed.`);
   }
 }

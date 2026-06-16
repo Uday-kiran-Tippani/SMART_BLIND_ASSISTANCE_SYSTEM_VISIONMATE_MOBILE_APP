@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { getCurrentLocation } from '../services/locationService';
 import { openGoogleMaps } from '../services/navigationService';
-import { speak as nativeSpeak } from '../services/speechService';
+import { speak, setSpeechCallbacks } from '../services/speechService';
 
 // NLP and services
 import { openApp } from '../services/appLauncher';
@@ -47,43 +47,19 @@ export default function HomeScreen() {
   // Conversation context (for follow‑up questions)
   const [context, setContext] = useState<{ intent: string; entities: any } | null>(null);
 
-  // ---------- Speech module detection (unchanged) ----------
-  const getSpeechModule = () => {
-    if (ExpoSpeechRecognitionModule) {
-      // @ts-ignore
-      if (typeof ExpoSpeechRecognitionModule.start === 'function') return ExpoSpeechRecognitionModule;
-      // @ts-ignore
-      if (typeof ExpoSpeechRecognitionModule.startAsync === 'function') return ExpoSpeechRecognitionModule;
-    }
-    // @ts-ignore
-    if (typeof SpeechRecognition.start === 'function' || typeof SpeechRecognition.startAsync === 'function') {
-      return SpeechRecognition;
-    }
-    return null;
-  };
-
-  const getMethods = (module: any) => {
-    if (!module) return null;
-    return {
-      // @ts-ignore
-      requestPermissions: module.requestPermissionsAsync || module.requestPermissions,
-      // @ts-ignore
-      start: module.startAsync || module.start,
-      // @ts-ignore
-      stop: module.stopAsync || module.stop,
-    };
-  };
-
-  const speechModule = getSpeechModule();
-  const methods = speechModule ? getMethods(speechModule) : null;
+  // Native ExpoSpeechRecognitionModule is imported directly
 
   // ---------- Speech event handlers ----------
   useSpeechRecognitionEvent("result", (event) => {
     if (!isFocused) return;
-    let transcript = event.results[0]?.transcript?.toLowerCase() || "";
+    
+    // Crucial: Only handle the command when the user has finished speaking
+    if (!event.isFinal) return;
+
+    let transcript = event.results[0]?.transcript?.trim().toLowerCase() || "";
     if (transcript) {
       setLastSpeechTime(Date.now());
-      console.log("User said:", transcript);
+      console.log("User said (Finalized):", transcript);
       handleCommand(transcript);
     }
   });
@@ -127,20 +103,36 @@ export default function HomeScreen() {
 
   // ---------- Initialisation ----------
   useEffect(() => {
+    // Coordinate speaker speaking events with the microphone
+    setSpeechCallbacks(
+      async () => {
+        isSpeakingRef.current = true;
+        if (isListeningRef.current) {
+          await stopListening();
+        }
+      },
+      async () => {
+        isSpeakingRef.current = false;
+        if (isFocused && !isListeningRef.current) {
+          await startListening();
+        }
+      }
+    );
+
     initSpeech();
     return () => {
+      setSpeechCallbacks(() => {}, () => {});
       stopListening();
     };
   }, []);
 
   const initSpeech = async () => {
     try {
-      if (!methods) throw new Error("No speech recognition module found");
+      if (!ExpoSpeechRecognitionModule) throw new Error("No speech recognition module found");
 
       let granted = false;
       try {
-        // @ts-ignore
-        const permResult = await methods.requestPermissions();
+        const permResult = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
         granted = permResult.granted;
       } catch (e) {
         console.log("Permission request via speech module failed, trying expo-av", e);
@@ -149,7 +141,7 @@ export default function HomeScreen() {
       if (!granted) {
         const { granted: audioGranted } = await Audio.requestPermissionsAsync();
         if (!audioGranted) {
-          speak("Microphone permission is required for voice commands.");
+          await speak("Microphone permission is required for voice commands.");
           setIsSpeechAvailable(false);
           return;
         }
@@ -162,29 +154,28 @@ export default function HomeScreen() {
       if (hour >= 5 && hour < 12) greeting = "Good morning";
       else if (hour >= 12 && hour < 16) greeting = "Good afternoon";
 
-      speak(`${greeting}! Welcome to VisionMate, the smart blind assistance system. Vision Mate is now active.`);
+      await speak(`${greeting}! Welcome to VisionMate, the smart blind assistance system. Vision Mate is now active.`);
 
     } catch (error) {
       console.log("Speech init error:", error);
-      speak("Failed to initialize voice recognition.");
+      await speak("Failed to initialize voice recognition.");
       setIsSpeechAvailable(false);
     }
   };
 
   const startListening = async () => {
-    if (isListeningRef.current || !methods) return;
+    if (isListeningRef.current) return;
     try {
       isListeningRef.current = true;
       setIsListening(true);
-      // @ts-ignore
-      await methods.start({
-        language: "en-US",
+      await ExpoSpeechRecognitionModule.start({
+        lang: "en-US",
         continuous: true,
         interimResults: false,
         androidIntentOptions: {
-          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 600000,
-          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 600000,
-          EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 600000
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 4000,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2000,
+          EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 1500
         }
       });
     } catch (error) {
@@ -195,10 +186,9 @@ export default function HomeScreen() {
   };
 
   const stopListening = async () => {
-    if (!isListeningRef.current || !methods) return;
+    if (!isListeningRef.current) return;
     try {
-      // @ts-ignore
-      await methods.stop();
+      await ExpoSpeechRecognitionModule.stop();
     } catch (error) {
       console.log("Stop error:", error);
     } finally {
@@ -207,32 +197,9 @@ export default function HomeScreen() {
     }
   };
 
-  // Safe Audio Synchronization Wrapper
-  const speak = async (text: string) => {
-    const wasSpeaking = isSpeakingRef.current;
-    isSpeakingRef.current = true;
-
-    // Forcibly kill mic so Android doesn't crash from dual-audio contention
-    if (isListeningRef.current) {
-      await stopListening();
-    }
-
-    await nativeSpeak(text);
-
-    if (!wasSpeaking) {
-      isSpeakingRef.current = false;
-      // Safely turn mic back on if component still mounted and focused
-      if (isFocused) {
-        startListening();
-      }
-    }
-  };
-
   // ---------- Core command processing with context ----------
   const handleCommand = async (command: string) => {
     console.log('Processing command:', command);
-    const wasSpeaking = isSpeakingRef.current;
-    isSpeakingRef.current = true;
     if (isListeningRef.current) await stopListening();
 
     try {
@@ -272,11 +239,12 @@ export default function HomeScreen() {
       // Normal execution
       await executeIntent(intent, entities);
     } finally {
-      if (!wasSpeaking) {
-        isSpeakingRef.current = false;
-        if (isFocused) {
-          startListening();
-        }
+      // The microphone will be restarted by the onEndCallback of the speak() invocation.
+      // However, if the command did not speak anything (e.g. OBSTACLE_DETECTION switches screens,
+      // or openApp/makeCall launches an external app and we return back),
+      // we need to make sure the mic starts back up if we are still focused.
+      if (isFocused && !isSpeakingRef.current && !isListeningRef.current) {
+        startListening();
       }
     }
   };
@@ -288,7 +256,7 @@ export default function HomeScreen() {
           await makeCall(entities.contact);
         } else {
           setContext({ intent: 'CALL', entities: {} });
-          speak('Who would you like to call?');
+          await speak('Who would you like to call?');
         }
         break;
 
@@ -297,37 +265,37 @@ export default function HomeScreen() {
           await sendWhatsAppMessage(entities.contact, entities.message);
         } else if (entities.contact) {
           setContext({ intent: 'WHATSAPP', entities: { contact: entities.contact } });
-          speak('What message would you like to send?');
+          await speak('What message would you like to send?');
         } else {
           setContext({ intent: 'WHATSAPP', entities: {} });
-          speak('Who should I send the message to?');
+          await speak('Who should I send the message to?');
         }
         break;
 
       case 'NAVIGATE':
         if (entities.destination) {
-          navigation(entities.destination);
+          await navigation(entities.destination);
         } else {
           setContext({ intent: 'NAVIGATE', entities: {} });
-          speak('Where would you like to go?');
+          await speak('Where would you like to go?');
         }
         break;
 
       case 'PLAY_MUSIC':
         if (entities.song) {
-          playMusic(entities.song);
+          await playMusic(entities.song);
         } else {
           setContext({ intent: 'PLAY_MUSIC', entities: {} });
-          speak('What song would you like to play?');
+          await speak('What song would you like to play?');
         }
         break;
 
       case 'OPEN_APP':
         if (entities.app) {
-          openApp(entities.app);
+          await openApp(entities.app);
         } else {
           setContext({ intent: 'OPEN_APP', entities: {} });
-          speak('Which app would you like to open?');
+          await speak('Which app would you like to open?');
         }
         break;
 
@@ -365,7 +333,7 @@ export default function HomeScreen() {
           await shareLocation(entities.contact);
         } else {
           setContext({ intent: 'SHARE_LOCATION', entities: {} });
-          speak('Who would you like to share your location with?');
+          await speak('Who would you like to share your location with?');
         }
         break;
 
@@ -377,9 +345,9 @@ export default function HomeScreen() {
         // Prevent infinite search loop on ambient noise
         const fallbackQuery = (entities.query || '').toLowerCase();
         if (fallbackQuery.includes('search') || fallbackQuery.includes('google') || fallbackQuery.includes('look up')) {
-          webSearch(fallbackQuery);
+          await webSearch(fallbackQuery);
         } else {
-          speak("I didn't quite catch that. Can you repeat?");
+          await speak("I didn't quite catch that. Can you repeat?");
         }
     }
   };
@@ -416,9 +384,9 @@ export default function HomeScreen() {
     await speak(message);
   };
 
-  const navigation = (destination: string) => {
+  const navigation = async (destination: string) => {
     setIsNavigating(true);  // set flag before opening Maps
-    speak(`Opening Google Maps for ${destination} navigation.`);
+    await speak(`Opening Google Maps for ${destination} navigation.`);
     openGoogleMaps(destination);
   };
 
@@ -430,17 +398,13 @@ export default function HomeScreen() {
       }
       return () => {
         setIsFocused(false);
-        if (methods && typeof methods.stop === 'function') {
-          try {
-            const result = methods.stop();
-            if (result && typeof result.catch === 'function') {
-              result.catch(() => { });
-            }
-          } catch (e) { }
-        }
+        try {
+          ExpoSpeechRecognitionModule.stop();
+        } catch (e) { }
       };
-    }, [methods]) // Depend only on methods to avoid re-triggering on state changes
+    }, [])
   );
+
 
   // ---------- UI ----------
   if (!isSpeechAvailable) {

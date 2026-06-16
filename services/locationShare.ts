@@ -6,7 +6,7 @@ export async function shareLocation(contactName: string) {
   try {
     const location = await getCurrentLocation();
     if (!location || !location.latitude || !location.longitude) {
-      speak('Unable to get your current location.');
+      await speak('Unable to get your current location.');
       return;
     }
 
@@ -18,15 +18,15 @@ export async function shareLocation(contactName: string) {
     const supported = await Linking.canOpenURL(url);
     if (supported) {
       await Linking.openURL(url);
-      speak(`Opening WhatsApp to share your location. Please select ${contactName || 'a contact'}.`);
+      await speak(`Opening WhatsApp to share your location. Please select ${contactName || 'a contact'}.`);
     } else {
       // Fallback to plain SMS
       const smsUrl = `sms:?body=${encodeURIComponent(message)}`;
       await Linking.openURL(smsUrl);
-      speak('WhatsApp is not installed. Opening SMS app instead.');
+      await speak('WhatsApp is not installed. Opening SMS app instead.');
     }
   } catch (error) {
     console.error('Location share error:', error);
-    speak('Sorry, I could not share your location.');
+    await speak('Sorry, I could not share your location.');
   }
 }

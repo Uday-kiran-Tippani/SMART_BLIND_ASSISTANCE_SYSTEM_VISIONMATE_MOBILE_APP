@@ -1,6 +1,24 @@
 import * as Speech from 'expo-speech';
-export const speak = (text: string): Promise<void> => {
-  return new Promise((resolve) => {
+
+type SpeakCallback = () => Promise<void> | void;
+let onStartCallback: SpeakCallback | null = null;
+let onEndCallback: SpeakCallback | null = null;
+
+export const setSpeechCallbacks = (onStart: SpeakCallback, onEnd: SpeakCallback) => {
+  onStartCallback = onStart;
+  onEndCallback = onEnd;
+};
+
+export const speak = async (text: string): Promise<void> => {
+  if (onStartCallback) {
+    try {
+      await onStartCallback();
+    } catch (e) {
+      console.warn('Error in onStartCallback:', e);
+    }
+  }
+
+  await new Promise<void>((resolve) => {
     Speech.speak(text, {
       rate: 0.9,
       pitch: 1.0,
@@ -9,4 +27,12 @@ export const speak = (text: string): Promise<void> => {
       onError: () => resolve(),
     });
   });
-};
+
+  if (onEndCallback) {
+    try {
+      await onEndCallback();
+    } catch (e) {
+      console.warn('Error in onEndCallback:', e);
+    }
+  }
+};

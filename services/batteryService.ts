@@ -11,9 +11,9 @@ export async function getBatteryStatus() {
     if (isCharging) {
       message += ' It is currently charging.';
     }
-    speak(message);
+    await speak(message);
   } catch (error) {
     console.error('Battery error:', error);
-    speak('Sorry, I could not get the battery status.');
+    await speak('Sorry, I could not get the battery status.');
   }
 }

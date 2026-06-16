@@ -6,7 +6,7 @@ export async function sendWhatsAppMessage(contactName: string, message: string):
   try {
     const { status } = await Contacts.requestPermissionsAsync();
     if (status !== 'granted') {
-      speak('Contacts permission is needed to send a WhatsApp message.');
+      await speak('Contacts permission is needed to send a WhatsApp message.');
       return;
     }
 
@@ -16,20 +16,20 @@ export async function sendWhatsAppMessage(contactName: string, message: string):
     });
 
     if (data.length === 0) {
-      speak(`No contact found for ${contactName}`);
+      await speak(`No contact found for ${contactName}`);
       return;
     }
 
     const contact = data[0];
     if (!contact.phoneNumbers || contact.phoneNumbers.length === 0) {
-      speak(`${contactName} has no phone number.`);
+      await speak(`${contactName} has no phone number.`);
       return;
     }
 
     // Use first number; remove non-digits
     const rawNumber = contact.phoneNumbers[0].number;
     if (!rawNumber) {
-      speak(`${contactName} has no valid phone number.`);
+      await speak(`${contactName} has no valid phone number.`);
       return;
     }
     const phoneNumber = rawNumber.replace(/\D/g, '');
@@ -39,12 +39,12 @@ export async function sendWhatsAppMessage(contactName: string, message: string):
     const supported = await Linking.canOpenURL(url);
     if (supported) {
       await Linking.openURL(url);
-      speak(`Opening WhatsApp to send message to ${contactName}`);
+      await speak(`Opening WhatsApp to send message to ${contactName}`);
     } else {
-      speak('WhatsApp is not installed on your device.');
+      await speak('WhatsApp is not installed on your device.');
     }
   } catch (error) {
     console.error('WhatsApp error:', error);
-    speak('Sorry, could not send WhatsApp message.');
+    await speak('Sorry, could not send WhatsApp message.');
   }
 }

@@ -7,7 +7,7 @@ export async function makeCall(contactName: string): Promise<void> {
   try {
     const { status } = await Contacts.requestPermissionsAsync();
     if (status !== 'granted') {
-      speak('Contacts permission is needed to make a call.');
+      await speak('Contacts permission is needed to make a call.');
       return;
     }
 
@@ -17,13 +17,13 @@ export async function makeCall(contactName: string): Promise<void> {
     });
 
     if (data.length === 0) {
-      speak(`No contact found for ${contactName}`);
+      await speak(`No contact found for ${contactName}`);
       return;
     }
 
     const contact = data[0];
     if (!contact.phoneNumbers || contact.phoneNumbers.length === 0) {
-      speak(`${contactName} has no phone number.`);
+      await speak(`${contactName} has no phone number.`);
       return;
     }
 
@@ -36,13 +36,13 @@ export async function makeCall(contactName: string): Promise<void> {
       await IntentLauncher.startActivityAsync('android.intent.action.CALL', {
         data: `tel:${phoneNumber}`,
       });
-      speak(`Calling ${contactName}`);
+      await speak(`Calling ${contactName}`);
     } catch(e) {
       Linking.openURL(`tel:${phoneNumber}`);
-      speak(`Opening dialer for ${contactName}`);
+      await speak(`Opening dialer for ${contactName}`);
     }
   } catch (error) {
     console.error('Call error:', error);
-    speak('Sorry, I could not make the call.');
+    await speak('Sorry, I could not make the call.');
   }
 }
