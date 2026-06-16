@@ -28,7 +28,7 @@ export default function HomeScreen() {
   const [isFocused, setIsFocused] = useState(true);
   const isSpeakingRef = useRef(false);
   const isListeningRef = useRef(false);
-  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const retryTimeoutRef = useRef<any>(null);
 
   const router = useRouter();
   const [isNavigating, setIsNavigating] = useState(false);
@@ -182,9 +182,9 @@ export default function HomeScreen() {
         continuous: true,
         interimResults: false,
         androidIntentOptions: {
-            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 600000,
-            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 600000,
-            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 600000
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 600000,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 600000,
+          EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 600000
         }
       });
     } catch (error) {

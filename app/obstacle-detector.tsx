@@ -135,7 +135,7 @@ export default function ObstacleDetector() {
         // Javascript-Side Dynamic Filtration System
         // 1. Ignore tiny microscopic "flickers" that the INT8 model hallucinates
         if (det.width < 0.1 || det.height < 0.1) return;
-        
+
         // 2. Ignore weak predictions (we can adjust this over Wi-Fi!)
         if (det.confidence < 0.60) return;
 
